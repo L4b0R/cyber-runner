@@ -8,10 +8,12 @@
   import Toasts from "./components/Toasts.svelte";
   import ImportDialog from "./components/ImportDialog.svelte";
   import RoutesDialog from "./components/RoutesDialog.svelte";
+  import RouteAdjustDialog from "./components/RouteAdjustDialog.svelte";
   import SettingsDialog from "./components/SettingsDialog.svelte";
 
   let importDlg: ImportDialog | undefined = $state();
   let routesDlg: RoutesDialog | undefined = $state();
+  let adjustDlg: RouteAdjustDialog | undefined = $state();
   let settingsDlg: SettingsDialog | undefined = $state();
   let fatal = $state<string | null>(null);
 
@@ -39,7 +41,11 @@
     <main class="grid">
       <RunPanel />
       <aside class="side">
-        <PlanPanel onimport={() => importDlg?.open()} onmanage={() => routesDlg?.open()} />
+        <PlanPanel
+          onimport={() => importDlg?.open()}
+          onmanage={() => routesDlg?.open()}
+          onadjust={() => adjustDlg?.open()}
+        />
       </aside>
     </main>
     <LogBar />
@@ -47,6 +53,7 @@
   <Toasts />
   <ImportDialog bind:this={importDlg} />
   <RoutesDialog bind:this={routesDlg} />
+  <RouteAdjustDialog bind:this={adjustDlg} />
   <SettingsDialog bind:this={settingsDlg} />
   {#if app.dropHover && !app.active}
     <div class="dropzone" aria-hidden="true"><div>松开导入路线</div></div>

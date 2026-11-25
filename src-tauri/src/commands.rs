@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use cyber_runner_core::Datum;
+use cyber_runner_core::{Datum, RouteAdjust};
 use cyber_runner_engine::{DeviceList, RunPlan, Snapshot};
 use serde::Serialize;
 use tauri::State;
@@ -65,6 +65,7 @@ pub fn start(state: State<'_, AppState>) -> CmdResult<()> {
         .routes
         .points(&s.route_id)
         .ok_or("选中的路线不存在了，请重新选择")?;
+    let points = s.route_adjust.apply(&points);
     // If the preferred device isn't attached, fall back to whatever is.
     let attached = state.engine.devices().borrow().devices.clone();
     let udid = s
@@ -126,6 +127,15 @@ pub fn read_route_file(path: PathBuf) -> CmdResult<RouteDraft> {
 #[tauri::command]
 pub fn preview_route(text: String, datum: Datum) -> CmdResult<RouteView> {
     RouteStore::preview(&text, datum)
+}
+
+#[tauri::command]
+pub fn preview_adjusted_route(
+    id: String,
+    adjust: RouteAdjust,
+    state: State<'_, AppState>,
+) -> CmdResult<RouteView> {
+    state.routes.preview_adjusted(&id, adjust)
 }
 
 #[tauri::command]

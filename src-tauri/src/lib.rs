@@ -157,6 +157,7 @@ pub fn run() {
             commands::list_routes,
             commands::read_route_file,
             commands::preview_route,
+            commands::preview_adjusted_route,
             commands::create_route,
             commands::rename_route,
             commands::delete_route,

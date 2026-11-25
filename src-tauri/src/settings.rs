@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use cyber_runner_core::{LoopMode, Variation};
+use cyber_runner_core::{LoopMode, RouteAdjust, Variation};
 use cyber_runner_engine::{FinishAction, StopAfter};
 use serde::{Deserialize, Serialize};
 
@@ -56,6 +56,8 @@ pub struct Settings {
     pub udid: Option<String>,
     /// Folder with a Developer Disk Image, for offline setups.
     pub ddi_dir: Option<String>,
+    /// Optional geometric translation / inward shrinkage for the active route.
+    pub route_adjust: RouteAdjust,
 }
 
 impl Default for Settings {
@@ -73,6 +75,7 @@ impl Default for Settings {
             on_finish: FinishAction::Hold,
             udid: None,
             ddi_dir: None,
+            route_adjust: RouteAdjust::default(),
         }
     }
 }
@@ -108,6 +111,7 @@ impl Settings {
         self.goal_margin_km = self.goal_margin_km.clamp(0.0, 5.0);
         self.goal_minutes = self.goal_minutes.clamp(1.0, 600.0);
         self.goal_km = self.goal_km.clamp(0.1, 100.0);
+        self.route_adjust = self.route_adjust.clamped();
         self
     }
 }

@@ -1,15 +1,17 @@
 // In-browser stand-in for the Rust backend (used only outside Tauri, for
 // UI development). Simulates a phone that is plugged in and a run.
 
-import type {
-  Backend,
-  Bootstrap,
-  Datum,
-  DeviceList,
-  LogLine,
-  RouteView,
-  Settings,
-  Snapshot,
+import {
+  DEFAULT_ROUTE_ADJUST,
+  type Backend,
+  type Bootstrap,
+  type Datum,
+  type DeviceList,
+  type LogLine,
+  type RouteAdjust,
+  type RouteView,
+  type Settings,
+  type Snapshot,
 } from "./api";
 
 function oval(cLat: number, cLng: number, rx: number, ry: number, n = 80): [number, number][] {
@@ -55,6 +57,7 @@ export function createMock(): Backend {
     onFinish: "hold",
     udid: null,
     ddiDir: null,
+    routeAdjust: { ...DEFAULT_ROUTE_ADJUST },
   };
   const idle: Snapshot = {
     phase: "idle", step: null, device: null, routeName: null, lapLengthM: 0, distanceM: 0, laps: 0,
@@ -193,6 +196,42 @@ export function createMock(): Backend {
       const pts = text.trim().split(/\n/).map((l) => l.split(/[,\s]+/).map(Number)).filter((a) => a.length >= 2 && !a.some(isNaN)).map(([a, b]) => [b, a] as [number, number]);
       if (pts.length < 2) throw new Error("有效点太少（需要至少 2 个不重合的点）");
       return { id: "preview", name: "预览", builtin: false, sourceDatum: _d, lapClosedM: lengthOf(pts), lapOutAndBackM: 2 * lengthOf(pts), autoClosed: true, pointCount: pts.length, endGapM: 5, preview: pts };
+    },
+    async previewAdjustedRoute(id: string, adjust: RouteAdjust) {
+      const r = routes.find((x) => x.id === id);
+      if (!r) throw new Error("选中的路线不存在");
+      const pts = r.preview;
+      const lats = pts.map((p) => p[0]);
+      const lngs = pts.map((p) => p[1]);
+      const cLat = (Math.min(...lats) + Math.max(...lats)) / 2;
+      const cLng = (Math.min(...lngs) + Math.max(...lngs)) / 2;
+      const mLat = 111_195;
+      const mLng = mLat * Math.cos((cLat * Math.PI) / 180);
+      let xy = pts.map(([la, ln]) => [(ln - cLng) * mLng, (la - cLat) * mLat] as [number, number]);
+      let halfX = (Math.max(...xy.map((p) => p[0])) - Math.min(...xy.map((p) => p[0]))) / 2;
+      let halfY = (Math.max(...xy.map((p) => p[1])) - Math.min(...xy.map((p) => p[1]))) / 2;
+      if (adjust.insetM > 0) {
+        const sx = halfX > 1 ? Math.max(0.05, (halfX - adjust.insetM) / halfX) : 1;
+        const sy = halfY > 1 ? Math.max(0.05, (halfY - adjust.insetM) / halfY) : 1;
+        xy = xy.map(([x, y]) => [x * sx, y * sy]);
+        halfX *= sx;
+        halfY *= sy;
+      }
+      xy = xy.map(([x, y]) => {
+        let nx = x, ny = y;
+        if (halfX > 1) {
+          if (nx > 0 && adjust.rightInsetM > 0) nx -= Math.min(adjust.rightInsetM, halfX * 0.9) * Math.min(1, nx / halfX);
+          else if (nx < 0 && adjust.leftInsetM > 0) nx += Math.min(adjust.leftInsetM, halfX * 0.9) * Math.min(1, -nx / halfX);
+        }
+        if (halfY > 1) {
+          if (ny > 0 && adjust.topInsetM > 0) ny -= Math.min(adjust.topInsetM, halfY * 0.9) * Math.min(1, ny / halfY);
+          else if (ny < 0 && adjust.bottomInsetM > 0) ny += Math.min(adjust.bottomInsetM, halfY * 0.9) * Math.min(1, -ny / halfY);
+        }
+        return [nx + adjust.lngOffsetM, ny + adjust.latOffsetM] as [number, number];
+      });
+      const out = xy.map(([x, y]) => [cLat + y / mLat, cLng + x / mLng] as [number, number]);
+      const len = lengthOf(out);
+      return { ...r, lapClosedM: len, lapOutAndBackM: 2 * len, preview: out };
     },
     async createRoute(name, text, datum) {
       const v = await this.previewRoute(text, datum);

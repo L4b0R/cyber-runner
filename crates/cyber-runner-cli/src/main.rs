@@ -6,7 +6,8 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use cyber_runner_core::{
-    format, normalize, parse_points, Datum, LatLng, LoopMode, Variation, BUILTIN_ROUTES,
+    format, normalize, parse_points, Datum, LatLng, LoopMode, RouteAdjust, Variation,
+    BUILTIN_ROUTES,
 };
 use cyber_runner_engine::{Engine, EngineConfig, FinishAction, Level, Phase, RunPlan, StopAfter};
 
@@ -25,14 +26,22 @@ Cyber Runner 命令行 — 让 iPhone 沿着路线跑起来
   cyber-runner restore        恢复手机的真实定位
 
 run 选项:
-  --route <名字|文件>   路线：xitucheng（默认）、shahe、导入路线的名字，或 GPX/KML/txt 文件
+  --route <名字|文件>   路线：xitucheng（默认）、xitucheng2、xitucheng_hjh、shahe、hnroute，
+                        导入路线的名字，或 GPX/KML/txt 文件
   --datum <坐标系>      文件坐标系：bd09 | gcj02 | wgs84（默认自动识别，txt 按 bd09）
   --pace <配速>         5 | 4 | 3（5'10\" / 4'10\" / 3'15\"），或 5:30 这样的分:秒；默认 5
   --km <公里>           目标距离，默认 5
   --margin <公里>       多跑的余量，防 App 少记，默认 1（即默认实跑 6 km）
   --minutes <分钟>      改为按时间跑（与 --km 二选一）
   --forever             不设目标，一直跑到 Ctrl+C
-  --realism <程度>      off | low | normal（默认）| high：每次轨迹和配速起伏都不同
+  --realism <程度>      off | low | normal（默认）| high：轨迹、配速起伏与偶发 GPS 飘点
+  --lat-offset <米>     整体南北平移（正北负南，-50..50）
+  --lng-offset <米>     整体东西平移（正东负西，-50..50）
+  --inset <米>          整体向中心内缩（0..30）
+  --top-inset <米>      北侧向南内缩（0..30）
+  --bottom-inset <米>   南侧向北内缩（0..30）
+  --left-inset <米>     西侧向东内缩（0..30）
+  --right-inset <米>    东侧向西内缩（0..30）
   --restore-at-end      到达目标后立即恢复定位（默认停在终点，等你回车）
   --udid <UDID>         有多台手机时指定一台
 
@@ -60,6 +69,14 @@ impl Args {
             .map(|v| match v.parse::<f64>() {
                 Ok(n) if n.is_finite() && n >= 0.0 => Ok(n),
                 _ => Err(format!("{name} 需要一个非负数字，收到 {v}")),
+            })
+            .transpose()
+    }
+    fn signed_num(&self, name: &str) -> Result<Option<f64>, String> {
+        self.flag(name)
+            .map(|v| match v.parse::<f64>() {
+                Ok(n) if n.is_finite() => Ok(n),
+                _ => Err(format!("{name} 需要一个数字，收到 {v}")),
             })
             .transpose()
     }
@@ -332,7 +349,18 @@ fn local_offset_s() -> i64 {
 }
 
 async fn run(args: &Args) -> Result<(), String> {
-    let (name, points) = load_route(args)?;
+    let (name, raw_points) = load_route(args)?;
+    let adjust = RouteAdjust {
+        lat_offset_m: args.signed_num("--lat-offset")?.unwrap_or(0.0),
+        lng_offset_m: args.signed_num("--lng-offset")?.unwrap_or(0.0),
+        inset_m: args.num("--inset")?.unwrap_or(0.0),
+        top_inset_m: args.num("--top-inset")?.unwrap_or(0.0),
+        bottom_inset_m: args.num("--bottom-inset")?.unwrap_or(0.0),
+        left_inset_m: args.num("--left-inset")?.unwrap_or(0.0),
+        right_inset_m: args.num("--right-inset")?.unwrap_or(0.0),
+    }
+    .clamped();
+    let points = adjust.apply(&raw_points);
     let pace_s = match (args.flag("--pace"), args.num("--speed")?) {
         (Some(p), _) => parse_pace(p)?,
         (None, Some(mps)) if mps > 0.0 => (1000.0 / mps).max(FASTEST_PACE_S),
