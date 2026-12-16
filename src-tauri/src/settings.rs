@@ -2,11 +2,14 @@
 
 use std::path::PathBuf;
 
-use cyber_runner_core::{LoopMode, RouteAdjust, Variation};
-use cyber_runner_engine::{FinishAction, StopAfter};
+use cyber_runner_core::{Datum, LatLng, LoopMode, RouteAdjust, Variation};
+use cyber_runner_engine::{FinishAction, Mode, StopAfter};
 use serde::{Deserialize, Serialize};
 
 use crate::routes::DEFAULT_ROUTE_ID;
+
+/// Default pinned coordinate (WGS-84, near BUPT Xitucheng).
+pub const DEFAULT_PIN_POSITION: LatLng = LatLng::new(39.9608, 116.3576);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -58,6 +61,16 @@ pub struct Settings {
     pub ddi_dir: Option<String>,
     /// Optional geometric translation / inward shrinkage for the active route.
     pub route_adjust: RouteAdjust,
+    /// Active UI mode: route running or fixed-point pin.
+    pub mode: Mode,
+    /// Target WGS-84 position for fixed-point mode.
+    pub pin_position: LatLng,
+    /// Preferred datum when displaying / entering pin coordinates.
+    pub pin_datum: Datum,
+    /// Optional label for the current pin target.
+    pub pin_name: Option<String>,
+    /// Currently selected saved pin ID, if any.
+    pub pin_id: Option<String>,
 }
 
 impl Default for Settings {
@@ -76,6 +89,11 @@ impl Default for Settings {
             udid: None,
             ddi_dir: None,
             route_adjust: RouteAdjust::default(),
+            mode: Mode::Run,
+            pin_position: DEFAULT_PIN_POSITION,
+            pin_datum: Datum::Gcj02,
+            pin_name: None,
+            pin_id: None,
         }
     }
 }
@@ -112,6 +130,9 @@ impl Settings {
         self.goal_minutes = self.goal_minutes.clamp(1.0, 600.0);
         self.goal_km = self.goal_km.clamp(0.1, 100.0);
         self.route_adjust = self.route_adjust.clamped();
+        if !self.pin_position.is_valid() {
+            self.pin_position = DEFAULT_PIN_POSITION;
+        }
         self
     }
 }

@@ -7,6 +7,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { createMock } from "./mock";
 
 export type Datum = "wgs84" | "gcj02" | "bd09";
+export type AppMode = "run" | "pin";
 export type LoopMode = "auto" | "closed" | "outAndBack";
 export type Realism = "off" | "low" | "normal" | "high";
 export type GoalKind = "none" | "time" | "distance";
@@ -72,6 +73,21 @@ export interface Settings {
   udid: string | null;
   ddiDir: string | null;
   routeAdjust: RouteAdjust;
+  mode: AppMode;
+  pinPosition: LatLng;
+  pinDatum: Datum;
+  pinName: string | null;
+  pinId: string | null;
+}
+
+export interface PinItem {
+  id: string;
+  name: string;
+  sourceDatum: Datum;
+  sourcePosition: LatLng;
+  /** Canonical WGS-84 coordinates sent to iOS. */
+  position: LatLng;
+  createdMs: number;
 }
 
 export interface RouteView {
@@ -122,6 +138,7 @@ export interface StopAfter {
 }
 
 export interface Snapshot {
+  mode: AppMode;
   phase: Phase;
   step: string | null;
   device: DeviceInfo | null;
@@ -151,6 +168,7 @@ export interface Bootstrap {
   version: string;
   settings: Settings;
   routes: RouteView[];
+  pins: PinItem[];
   snapshot: Snapshot;
   devices: DeviceList;
   logs: LogLine[];
@@ -160,6 +178,8 @@ export interface Backend {
   bootstrap(): Promise<Bootstrap>;
   saveSettings(settings: Settings): Promise<Settings>;
   start(): Promise<void>;
+  startPin(position: LatLng, name: string | null): Promise<void>;
+  updatePin(position: LatLng, name: string | null): Promise<void>;
   pause(): Promise<void>;
   resume(): Promise<void>;
   stop(): Promise<void>;
@@ -171,6 +191,10 @@ export interface Backend {
   createRoute(name: string, text: string, datum: Datum): Promise<RouteView>;
   renameRoute(id: string, name: string): Promise<void>;
   deleteRoute(id: string): Promise<void>;
+  listPins(): Promise<PinItem[]>;
+  createPin(name: string, position: LatLng, datum: Datum): Promise<PinItem>;
+  renamePin(id: string, name: string): Promise<void>;
+  deletePin(id: string): Promise<void>;
   pickRouteFile(): Promise<string | null>;
   pickFolder(): Promise<string | null>;
   onSnapshot(cb: (s: Snapshot) => void): Promise<UnlistenFn>;
@@ -199,6 +223,8 @@ const tauriBackend: Backend = {
   bootstrap: () => call("bootstrap"),
   saveSettings: (settings) => call("save_settings", { settings }),
   start: () => call("start"),
+  startPin: (position, name) => call("start_pin", { position, name }),
+  updatePin: (position, name) => call("update_pin", { position, name }),
   pause: () => call("pause"),
   resume: () => call("resume"),
   stop: () => call("stop"),
@@ -210,6 +236,10 @@ const tauriBackend: Backend = {
   createRoute: (name, text, datum) => call("create_route", { name, text, datum }),
   renameRoute: (id, name) => call("rename_route", { id, name }),
   deleteRoute: (id) => call("delete_route", { id }),
+  listPins: () => call("list_pins"),
+  createPin: (name, position, datum) => call("create_pin", { name, position, datum }),
+  renamePin: (id, name) => call("rename_pin", { id, name }),
+  deletePin: (id) => call("delete_pin", { id }),
   async pickRouteFile() {
     const { open } = await import("@tauri-apps/plugin-dialog");
     const r = await open({

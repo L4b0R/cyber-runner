@@ -309,6 +309,24 @@ fn parse_plain(text: &str) -> Result<ParsedPoints, RouteError> {
     })
 }
 
+/// Parse a single coordinate from plain text (`lng,lat` or `lat,lng`), JSON,
+/// GPX/KML/GeoJSON. Returns the raw coordinate and any datum fixed by the format.
+pub fn parse_single_point(content: &str) -> Result<(LatLng, Option<Datum>), RouteError> {
+    let cleaned = content
+        .trim()
+        .replace('，', ",")
+        .replace(['(', ')', '（', '）'], " ");
+    let parsed = parse_points(&cleaned)?;
+    let pt = parsed
+        .points
+        .into_iter()
+        .find(LatLng::is_valid)
+        .ok_or_else(|| {
+            RouteError::Invalid("坐标超出有效范围（纬度 -90..90，经度 -180..180）".into())
+        })?;
+    Ok((pt, parsed.datum))
+}
+
 /// Convert to WGS-84, drop invalid / duplicate points and validate length.
 pub fn normalize(points: &[LatLng], datum: Datum) -> Result<Vec<LatLng>, RouteError> {
     let mut out: Vec<LatLng> = Vec::with_capacity(points.len());
@@ -653,5 +671,21 @@ mod tests {
         }
         .apply(&pts);
         assert!(polyline_length_m(&shrunk) < polyline_length_m(&pts));
+    }
+
+    #[test]
+    fn single_point_parsing() {
+        let (p, d) = parse_single_point("116.3576, 39.9608").unwrap();
+        assert_eq!(d, None);
+        assert!((p.lat - 39.9608).abs() < 1e-6 && (p.lng - 116.3576).abs() < 1e-6);
+
+        let (p, _) = parse_single_point("39.9608，116.3576").unwrap();
+        assert!((p.lat - 39.9608).abs() < 1e-6 && (p.lng - 116.3576).abs() < 1e-6);
+
+        let (p, _) = parse_single_point(r#"{"lng": 116.3576, "lat": 39.9608}"#).unwrap();
+        assert!((p.lat - 39.9608).abs() < 1e-6 && (p.lng - 116.3576).abs() < 1e-6);
+
+        assert!(parse_single_point("999, 999").is_err());
+        assert!(parse_single_point("").is_err());
     }
 }
